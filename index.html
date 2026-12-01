@@ -1166,6 +1166,7 @@ const BV_MAX_SEC = 600;   // avtomatik matnga o'tkazish chegarasi: 10 daqiqa
 const BV_PROMPT_TR = 'Bu audio yozuvni so‘zma-so‘z matnga o‘tkaz. Til asosan o‘zbekcha (ba’zan ruscha yoki inglizcha so‘zlar aralashishi mumkin) — o‘zbekchani lotin alifbosida yoz. Faqat gapirilgan matnni yoz: izoh, sarlavha yoki vaqt belgisi qo‘shma. Hech narsa eshitilmasa, bo‘sh javob qaytar.';
 const BV_PROMPT_SUM = 'Quyida ovozli yozuvdan olingan matn bor. Uni tahlil qilib, FAQAT JSON qaytar (boshqa matn va markdown yo‘q), aynan shu ko‘rinishda:\n{"rules":["..."],"content":"...","summary":"..."}\n- rules: yozuvdagi asosiy qoida(lar), qaror, ko‘rsatma yoki eng muhim fikrlar; har biri qisqa bitta jumla (1–5 ta). Aniq qoida bo‘lmasa, asosiy fikrlarni yoz.\n- content: yozuv mazmunini 2–5 jumlada tartibli bayon qil.\n- summary: bir-ikki jumlalik juda qisqa xulosa.\nHammasini o‘zbek tilida (lotin) yoz. Matnda yo‘q narsani o‘ylab topma.\n\nMATN:\n';
 
+const BV_PROMPT_ALL = 'Bu audio yozuvni tinglab, FAQAT JSON qaytar (boshqa matn va markdown yo‘q), aynan shu ko‘rinishda:\n{"transcript":"...","rules":["..."],"content":"...","summary":"..."}\n- transcript: gapirilgan matn so‘zma-so‘z (til asosan o‘zbekcha, lotin alifbosida; ba’zan rus/ingliz so‘zlari aralashishi mumkin). Hech narsa eshitilmasa, bo‘sh qoldir.\n- rules: yozuvdagi asosiy qoida(lar), qaror, ko‘rsatma yoki eng muhim fikrlar; har biri qisqa bitta jumla (1–5 ta).\n- content: mazmunini 2–5 jumlada tartibli bayon qil.\n- summary: bir-ikki jumlalik juda qisqa xulosa.\nHammasini o‘zbek tilida (lotin) yoz. Eshitilmagan narsani o‘ylab topma.';
 let _vrec = null, _vbusy = 0, _vtimer = 0, _bvSess = 0;
 let _bvList = [], _bvRemoved = [], _bvAdded = [], _bvUrls = [], _bvMsg = '';
 
@@ -1212,9 +1213,7 @@ function blaknotVoiceRender() {
     h += '<div style="margin-top:8px"><button type="button" class="btn g" style="width:100%" data-bv="play" data-id="' + esc(a.id) + '">' + ic('play', 16) + ' Tinglash</button></div>';
     if (busy) h += '<div class="sm" style="margin-top:8px">⏳ ' + esc(a.msg || 'Matnga o‘tkazilmoqda…') + '</div>';
     if (a.err) h += '<div class="sm" style="margin-top:8px;color:var(--dg)">' + esc(a.err) + '</div>';
-    if (a.rules && a.rules.length) h += '<div class="bv-blk"><b>Asosiy qoida</b>' + a.rules.map(r => '• ' + esc(r)).join('\n') + '</div>';
-    if (a.ct) h += '<div class="bv-blk"><b>Mazmuni</b>' + esc(a.ct) + '</div>';
-    if (a.sum) h += '<div class="bv-blk"><b>Qisqa xulosa</b>' + esc(a.sum) + '</div>';
+    if (has) h += '<div class="sm" style="margin-top:8px">✓ Xulosa yozuv matniga qo‘shilgan</div>';
     if (a.tr) h += '<details style="margin-top:8px"><summary class="sm">To‘liq matn</summary><div class="bv-blk">' + esc(a.tr) + '</div></details>';
     h += '<div class="row blaknot-edit-only" style="margin-top:8px">';
     if (!busy) h += '<button type="button" class="btn g" data-bv="ai" data-id="' + esc(a.id) + '">' + (has ? 'Qayta' : 'Matn va xulosa') + '</button>';
@@ -1377,7 +1376,7 @@ function bvParseJson(t) {
   const str = x => (typeof x === 'string' ? x : Array.isArray(x) ? x.join(' ') : '').trim();
   return {
     rules: (Array.isArray(o.rules) ? o.rules : (o.rules ? [o.rules] : [])).map(str).filter(Boolean).slice(0, 8),
-    ct: str(o.content), sum: str(o.summary)
+    ct: str(o.content), sum: str(o.summary), tr: str(o.transcript)
   };
 }
 
@@ -1389,26 +1388,37 @@ async function blaknotVoiceProcess(id) {
   const sess = _bvSess;
   a.st = 'busy'; a.err = ''; a.msg = 'Ovoz tayyorlanmoqda…'; _vbusy++; blaknotVoiceRender();
   try {
-    let transcript = a.tr || '';
-    if (!transcript) {
+    let res = null;
+    if (!a.tr) {
       const r = await kg(a.id, 'media'); if (!r) throw new Error('Ovoz fayli topilmadi');
       const chunks = await bvToWavChunks(await opn(r));
-      const texts = [];
-      for (let i = 0; i < chunks.length; i++) {
-        if (sess !== _bvSess) return;
-        a.msg = 'Matnga o‘tkazilmoqda… (' + (i + 1) + '/' + chunks.length + ')'; blaknotVoiceRender();
-        texts.push(await bvGemini([{ inline_data: { mime_type: 'audio/wav', data: chunks[i] } }, { text: BV_PROMPT_TR }], false));
-      }
-      transcript = texts.join(' ').replace(/\s+/g, ' ').trim();
-      if (!transcript) throw new Error('Ovozdan matn chiqmadi (jimjit yoki ovoz juda past bo‘lishi mumkin)');
       if (sess !== _bvSess) return;
-      a.tr = transcript;
+      if (chunks.length === 1) {
+        // Qisqa yozuv: matn va tahlil BITTA so'rovda (tezroq)
+        a.msg = 'Tahlil qilinmoqda…'; blaknotVoiceRender();
+        res = bvParseJson(await bvGemini([{ inline_data: { mime_type: 'audio/wav', data: chunks[0] } }, { text: BV_PROMPT_ALL }], true));
+        if (!res.tr) throw new Error('Ovozdan matn chiqmadi (jimjit yoki ovoz juda past bo‘lishi mumkin)');
+        a.tr = res.tr;
+      } else {
+        const texts = [];
+        for (let i = 0; i < chunks.length; i++) {
+          if (sess !== _bvSess) return;
+          a.msg = 'Matnga o‘tkazilmoqda… (' + (i + 1) + '/' + chunks.length + ')'; blaknotVoiceRender();
+          texts.push(await bvGemini([{ inline_data: { mime_type: 'audio/wav', data: chunks[i] } }, { text: BV_PROMPT_TR }], false));
+        }
+        const transcript = texts.join(' ').replace(/\s+/g, ' ').trim();
+        if (!transcript) throw new Error('Ovozdan matn chiqmadi (jimjit yoki ovoz juda past bo‘lishi mumkin)');
+        a.tr = transcript;
+      }
     }
-    a.msg = 'Xulosa tayyorlanmoqda…'; blaknotVoiceRender();
-    const res = bvParseJson(await bvGemini([{ text: BV_PROMPT_SUM + transcript }], true));
+    if (sess !== _bvSess) return;
+    if (!res) {
+      a.msg = 'Xulosa tayyorlanmoqda…'; blaknotVoiceRender();
+      res = bvParseJson(await bvGemini([{ text: BV_PROMPT_SUM + a.tr }], true));
+    }
     if (sess !== _bvSess) return;
     a.rules = res.rules; a.ct = res.ct; a.sum = res.sum;
-    if (!a.ins) { bvInsertIntoNote(a); a.ins = true; }
+    bvInsertIntoNote(a); a.ins = true;
   } catch (e) {
     if (sess === _bvSess) a.err = e.message || 'Xatolik yuz berdi';
   } finally {
