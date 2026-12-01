@@ -115,7 +115,10 @@ h2.sh{font-size:15px;color:var(--mu);margin:18px 0 0;font-weight:600}
   .btn-cancel{background:var(--cd);color:var(--tx)}
   .btn-save{background:var(--ac);color:white;border-color:var(--ac)}
   .blaknot-chip{color:var(--tx)}
-  .blaknot-card{background:var(--cd);border-color:var(--bd)}
+  .blaknot-card{background:var(--cd);border-color:var(--bd);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .15s,background .15s}
+  .blaknot-card.bn-hold{background:rgba(34,211,165,.30)!important;border-color:var(--ac)!important;transform:scale(.96)}
+  .bn-sw{width:34px;height:34px;border-radius:50%;border:2px solid var(--bd);padding:0;cursor:pointer;flex:0 0 auto}
+  .bn-sw.on{border-color:var(--tx);box-shadow:0 0 0 2px var(--ac)}
   .blaknot-card-title{color:var(--tx)}
   .blaknot-card-snippet,.blaknot-card-date{color:var(--mu)}
   .blaknot-page-canvas-wrap{touch-action:pan-y}
@@ -574,7 +577,8 @@ function renderBlaknotList() {
   list.forEach(n => {
     const card = document.createElement('div');
     card.className = 'blaknot-card';
-    card.onclick = () => openBlaknotEditor(n.id);
+    if (n.color) { card.style.background = n.color + '38'; card.style.borderColor = n.color; }
+    blaknotBindHold(card, n.id);
     const firstPage = (Array.isArray(n.pages) && n.pages[0]) ? n.pages[0] : { text: n.text, drawing: n.drawing };
     const pageCount = Array.isArray(n.pages) ? n.pages.length : 1;
     const dateStr = n.updatedAt ? new Date(n.updatedAt).toLocaleDateString('uz-UZ', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
@@ -587,6 +591,58 @@ function renderBlaknotList() {
       '<div class="blaknot-card-date">' + dateStr + '</div>';
     wrap.appendChild(card);
   });
+}
+
+// ---- Saqlangan yozuvni bosib turish: rang o'zgaradi, so'ng sozlamalar ochiladi ----
+const BN_COLORS = ['', '#22d3a5', '#7ab3e0', '#8b5cf6', '#fbbf24', '#f87171'];
+function blaknotBindHold(card, id) {
+  let t1 = 0, t2 = 0, fired = false, x0 = 0, y0 = 0, down = false;
+  const clear = () => { clearTimeout(t1); clearTimeout(t2); card.classList.remove('bn-hold'); down = false; };
+  card.addEventListener('pointerdown', e => {
+    down = true; fired = false; x0 = e.clientX; y0 = e.clientY;
+    t1 = setTimeout(() => { if (down) card.classList.add('bn-hold'); }, 150);
+    t2 = setTimeout(() => {
+      if (!down) return;
+      fired = true; clear();
+      if (navigator.vibrate) try { navigator.vibrate(25); } catch (er) {}
+      blaknotOpenCardSettings(id);
+    }, 550);
+  });
+  card.addEventListener('pointermove', e => { if (down && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) clear(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => card.addEventListener(ev, clear));
+  card.addEventListener('contextmenu', e => e.preventDefault());
+  card.addEventListener('click', () => { if (fired) { fired = false; return; } openBlaknotEditor(id); });
+}
+
+function blaknotOpenCardSettings(id) {
+  const n = _blaknotNotes.find(x => x.id === id); if (!n) return;
+  let color = n.color || '';
+  show(`<h1 style="font-size:20px">Yozuv sozlamalari</h1>
+ <label>Yozuv nomi</label><input id="bn_name" value="${esc(n.title || '')}" placeholder="Sarlavhasiz">
+ <label>Karta rangi</label><div class="row" id="bn_cols" style="flex-wrap:wrap">${BN_COLORS.map(c => `<button type="button" class="bn-sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c || 'var(--cd)'}" title="${c ? 'Rang' : 'Rangsiz'}"></button>`).join('')}</div>
+ <div class="row" style="margin-top:14px"><button class="btn g" id="bn_open">Ochish</button><button class="btn d" id="bn_del">${ic('trash', 16)} O‘chirish</button></div>
+ <div class="row"><button class="btn g" id="x">Bekor</button><button class="btn" id="bn_save">Saqlash</button></div>`);
+  $('x').onclick = hideM;
+  $('bn_cols').querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
+    color = b.dataset.c;
+    $('bn_cols').querySelectorAll('[data-c]').forEach(z => z.classList.toggle('on', z === b));
+  });
+  $('bn_save').onclick = async () => {
+    n.title = $('bn_name').value.trim();
+    if (color) n.color = color; else delete n.color;
+    hideM();
+    await saveBlaknotNotes();
+    renderBlaknotList();
+  };
+  $('bn_open').onclick = () => { hideM(); openBlaknotEditor(id); };
+  $('bn_del').onclick = async () => {
+    if (!confirm('Ushbu yozuvni o‘chirishni istaysizmi?')) return;
+    (n.audios || []).forEach(a => kd(a.id));
+    _blaknotNotes = _blaknotNotes.filter(x => x.id !== id);
+    hideM();
+    await saveBlaknotNotes();
+    renderBlaknotList();
+  };
 }
 
 function setBlaknotEditorCat(cat, el) {
