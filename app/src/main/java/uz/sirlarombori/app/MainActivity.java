@@ -1,8 +1,10 @@
 package uz.sirlarombori.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,6 +12,7 @@ import android.os.Environment;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -20,9 +23,13 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 public class MainActivity extends Activity {
     private static final int FILE_REQ = 1001;
+    private static final int PERM_REQ = 1002;
+    private PermissionRequest pendingPerm;
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -39,6 +46,23 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new Bridge(), "AndroidBridge");
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient() {
+            // Mikrofon / kamera (ovozli yozuv, rasm, video): avval Android ruxsatini so'raydi
+            @Override public void onPermissionRequest(final PermissionRequest request) {
+                runOnUiThread(() -> {
+                    List<String> need = new ArrayList<>();
+                    for (String r : request.getResources()) {
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r)
+                                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.RECORD_AUDIO);
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)
+                                && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) need.add(Manifest.permission.CAMERA);
+                    }
+                    if (need.isEmpty()) { request.grant(request.getResources()); return; }
+                    if (pendingPerm != null) pendingPerm.deny();
+                    pendingPerm = request;
+                    requestPermissions(need.toArray(new String[0]), PERM_REQ);
+                });
+            }
+
             // <input type="file"> (rasm yuklash, import) WebView'da shu metodsiz ishlamaydi
             @Override public boolean onShowFileChooser(WebView w, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (filePathCallback != null) filePathCallback.onReceiveValue(null);
@@ -54,6 +78,15 @@ public class MainActivity extends Activity {
         });
         if (savedInstanceState == null) webView.loadUrl("file:///android_asset/index.html");
         else webView.restoreState(savedInstanceState);
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != PERM_REQ || pendingPerm == null) return;
+        boolean ok = results.length > 0;
+        for (int r : results) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
+        if (ok) pendingPerm.grant(pendingPerm.getResources()); else pendingPerm.deny();
+        pendingPerm = null;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
