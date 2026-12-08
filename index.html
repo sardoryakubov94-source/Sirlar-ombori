@@ -170,7 +170,7 @@ h2.sh{font-size:15px;color:var(--mu);margin:18px 0 0;font-weight:600}
  #blaknot-editor-overlay .blaknot-tool-btn{width:36px;height:38px}
 }
 
-</style></head><body>
+#privacy-curtain{display:none;position:fixed;inset:0;z-index:2147483647;background:#080b12;color:#fff;align-items:center;justify-content:center;text-align:center;padding:24px;font-weight:600;letter-spacing:.3px}#privacy-curtain.on{display:flex}@media print{body{display:none!important}}\n</style></head><body>
 <div id="lk">
  <div class="fb"><div class="lgo" id="lg"><svg viewBox="0 0 100 100"><g fill="#fff"><rect x="18" y="38" width="8" height="24" rx="4"/><rect x="31" y="26" width="8" height="48" rx="4"/><rect x="46" y="16" width="8" height="68" rx="4"/><rect x="61" y="30" width="8" height="40" rx="4"/><rect x="74" y="40" width="8" height="20" rx="4"/></g></svg></div><b>V.K Music</b><button class="btn" id="lgn">Kirish</button></div>
  <div style="padding:0 16px"><input id="fs" type="search" enterkeyhint="search" placeholder="Qo‘shiq, ijrochi yoki albom qidiring"></div>
@@ -180,7 +180,7 @@ h2.sh{font-size:15px;color:var(--mu);margin:18px 0 0;font-weight:600}
  <div class="fn"><span class="on" data-p><b data-ic="home"></b><i>Bosh</i></span><span id="fq"><b data-ic="search"></b><i>Qidiruv</i></span><span data-p><b data-ic="music"></b><i>Kutubxona</i></span><span data-p><b data-ic="user"></b><i>Profil</i></span></div>
 </div>
 <div class="modal" id="pm" style="z-index:25"><div class="sheet" style="background:#1a1233;color:#fff"><div id="pwbox" style="margin:0 auto"><h3 style="margin:0 0 8px">Tizimga kirish</h3><p class="sm" id="ps" style="color:#b9a9e8"></p><input id="pw" type="password" placeholder="Parol" autocomplete="off"><input id="pw2" type="password" class="hide" placeholder="Parolni takrorlang" autocomplete="off"><p class="err" id="er"></p><button class="btn" id="go" style="width:100%">Kirish</button></div></div></div>
-<div id="ts" class="ts"></div>
+<div id="ts" class="ts"></div>\n<div id="privacy-curtain" aria-hidden="true">Maxfiy ma’lumotlar yashirildi</div>
 <div id="app" class="hide">
  <div class="top"><h1 id="tt">Bosh sahifa</h1><button class="btn g" id="lkb" data-ic="lock"></button></div>
  <div id="vh"></div>
@@ -340,7 +340,11 @@ async function unlock(){const pw=$("pw").value,meta=await kg("meta");$("er").tex
 const lock=()=>location.reload();
 ["pointerdown","keydown"].forEach(e=>addEventListener(e,()=>lastAct=Date.now(),true));
 setInterval(()=>{if(mk&&Date.now()-lastAct>12e4&&!$("cam").classList.contains("on")&&!_vrec&&!_vbusy)lock()},5000);
-document.addEventListener("visibilitychange",()=>{if(!mk)return;if(document.hidden)hid=Date.now();else if(Date.now()-hid>3e4)lock()});
+let _privacyWasHidden=false;
+function privacyCurtain(on){const el=$("privacy-curtain");if(el)el.classList.toggle("on",!!on);}
+document.addEventListener("visibilitychange",()=>{if(!mk)return;if(document.hidden){hid=Date.now();_privacyWasHidden=true;privacyCurtain(true);}else{if(Date.now()-hid>3e4)lock();else{_privacyWasHidden=false;privacyCurtain(false);}}});
+addEventListener("pagehide",()=>{if(mk)privacyCurtain(true)});
+addEventListener("pageshow",()=>{if(mk&&!document.hidden)privacyCurtain(false)});
 addEventListener("touchstart",e=>{if(e.touches.length>=3){if(mk)lock();else showPw()}},{passive:true});
 if(window.visualViewport){const vv=visualViewport,f=()=>document.documentElement.style.setProperty("--vh",vv.height+"px");vv.addEventListener("resize",f);f()}
 $("lkb").onclick=lock;
@@ -449,7 +453,21 @@ async function cam(vid,cb){const c=$("cam"),v=$("cv");let face="environment",st,
  $("cx").onclick=end}
 /* ---- sozlamalar ---- */
 function saveFile(n,d){const bl=d instanceof Blob?d:new Blob([d],{type:n.endsWith(".xlsx")?"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":"application/json"});if(window.AndroidBridge&&window.AndroidBridge.saveFile){const r=new FileReader();r.onload=()=>window.AndroidBridge.saveFile(n,bl.type||"application/octet-stream",String(r.result).split(",")[1]||"");r.readAsDataURL(bl);return}const a=document.createElement("a");a.href=URL.createObjectURL(bl);a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
-async function backup(){const meta=await kg("meta"),v=await kg("vault");S.last=Date.now();await save();const v2=await kg("vault");saveFile("zaxira.json",JSON.stringify({meta,vault:{iv:b64(v2.iv),c:b64(v2.c)}}));render()}
+async function backup(){
+ const meta=await kg("meta");if(!meta)return alert("Ilova ma’lumotlari topilmadi.");
+ const ask=prompt("Zaxira nusxa uchun alohida parol yarating (kamida 8 belgi). Bu ilovaga kirish parolidan boshqa bo‘lishi shart:");
+ if(ask===null)return;if(ask.length<8)return alert("Tiklash paroli kamida 8 belgidan iborat bo‘lsin.");
+ const repeat=prompt("Tiklash parolini takrorlang:");if(repeat===null)return;if(ask!==repeat)return alert("Parollar mos kelmadi.");
+ try{await kek(ask,ub(meta.salt));return alert("Tiklash paroli ilovaga kirish paroli bilan bir xil bo‘lishi mumkin emas.");}catch(e){}
+ try{
+  S.last=Date.now();await save();const v=await kg("vault");
+  const payload=E.encode(JSON.stringify({meta,vault:{iv:b64(v.iv),c:b64(v.c)}}));
+  const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const key=await kek(ask,salt);const encrypted=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,payload);
+  saveFile("zaxira-shifrlangan.json",JSON.stringify({format:"sirlar-ombori-backup-v2",salt:b64(salt),iv:b64(iv),data:b64(new Uint8Array(encrypted))}));
+  alert("Shifrlangan zaxira nusxa tayyor. Tiklash parolini alohida va xavfsiz joyda saqlang.");
+ }catch(e){alert("Zaxira yaratilmadi: "+(e.message||e));}
+}
 const H=["Ism","Kategoriya","Telefon","Tug‘ilgan sana","Shahar","Kasb","Qayerda tanishgan","Ijtimoiy tarmoq","Foydasi","Izoh","Munosabat"];
 function openSettings(){
  show(`<h1 style="font-size:20px">Sozlamalar</h1>
@@ -457,11 +475,31 @@ function openSettings(){
  <div class="row"><button class="btn g" id="s3">${ic("upload",18)} Excelga eksport</button><button class="btn g" id="s4">${ic("download",18)} Excel’dan import</button></div>
  <div class="row"><button class="btn g" id="s5">${ic("tag",18)} Kategoriyalar</button><button class="btn g" id="s6">${ic("key",18)} Kodni almashtirish</button></div>
  <div class="row"><button class="btn g" id="s7">${ic("mic",18)} AI kalit (ovoz → matn)</button></div>
- <p class="sm">Zaxira faylida matnli ma’lumot va profil rasmlari bor, rasm/video/ovoz fayllari kirmaydi (ular faqat shu qurilmada saqlanadi). Excel fayl shifrlanmagan. 3 barmoq bilan ekranga tegsangiz ilova darhol qulflanadi.</p>
+ <p class="sm">Zaxira faylida matnli ma’lumot va profil rasmlari bor, rasm/video/ovoz fayllari kirmaydi (ular faqat shu qurilmada saqlanadi). Excel fayl shifrlanmagan. 3 barmoq bilan ekranga tegsangiz ilova darhol qulflanadi. Yangi zaxira nusxa alohida tiklash paroli bilan shifrlanadi.</p>
  <button class="btn g" id="x" style="width:100%">Yopish</button>`);
  $("x").onclick=hideM;$("s1").onclick=backup;
  $("s2").onclick=()=>$("fi").click();
- $("fi").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const j=JSON.parse(await f.text());if(!confirm("Joriy ma’lumot almashtiriladi. Davom etilsinmi?"))return;await ks("meta",j.meta);await ks("vault",{iv:ub(j.vault.iv),c:ub(j.vault.c).buffer});alert("Tiklandi. Zaxiradagi kod bilan qayta kiring.");lock()}catch(x){alert("Fayl noto‘g‘ri")}};
+ $("fi").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{
+  const j=JSON.parse(await f.text());let payload;
+  if(j.format==="sirlar-ombori-backup-v2"){
+   const pw=prompt("Zaxira nusxani ochish uchun alohida tiklash parolini kiriting:");if(pw===null)return;
+   const key=await kek(pw,ub(j.salt));
+   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:ub(j.iv)},key,ub(j.data));
+   payload=JSON.parse(D.decode(plain));
+   if(!payload.meta||!payload.vault)throw new Error("Zaxira tarkibi noto‘g‘ri");
+   try{await crypto.subtle.decrypt({name:"AES-GCM",iv:ub(payload.meta.iv)},await kek(pw,ub(payload.meta.salt)),ub(payload.meta.wk));throw new Error("Tiklash paroli ilovaga kirish paroli bilan bir xil. Boshqa parol bilan zaxira oling.");}catch(err){if(err.message&&err.message.includes("bir xil"))throw err;}
+  }else if(j.meta&&j.vault){
+   if(!confirm("Bu eski formatdagi zaxira nusxa. Unda alohida tiklash paroli yo‘q. Eski tartibda tiklash davom etsinmi?"))return;
+   payload=j;
+  }else throw new Error("Zaxira fayli noto‘g‘ri");
+  if(!confirm("Joriy ma’lumotlar zaxira nusxadagi ma’lumotlar bilan almashtiriladi. Davom etilsinmi?"))return;
+  await ks("meta",payload.meta);await ks("vault",{iv:ub(payload.vault.iv),c:ub(payload.vault.c).buffer});
+  alert("Ma’lumotlar tiklandi. Endi ilovaga kirish paroli bilan kiring.");lock();
+ }catch(x){alert(x.message==="The operation failed for an operation-specific reason"?"Tiklash paroli noto‘g‘ri yoki zaxira fayli buzilgan.":(x.message||"Fayl noto‘g‘ri"))}
+ finally{e.target.value=""}
+};
  $("s3").onclick=async()=>{if(!confirm("Excel fayl shifrlanmagan va media’siz saqlanadi. Davom etilsinmi?"))return;try{const X=await ensureXLSX();const ws=X.utils.aoa_to_sheet([H,...S.people.map(p=>[p.name,p.cat,(p.phones||"").replace(/\\n/g,", "),p.bday,p.city,p.job,p.where,p.social,p.benefit,p.note,p.rel==="love"?"Sevaman":p.rel==="hate"?"Nafratlanaman":""])]);const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Royxat");saveFile("royxat.xlsx",X.write(wb,{bookType:"xlsx",type:"array"}))}catch(e){alert(e.message)}};
  $("s4").onclick=async()=>{try{await ensureXLSX();$("fx").click()}catch(e){alert(e.message)}};
  $("fx").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{
