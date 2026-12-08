@@ -2148,7 +2148,7 @@ async function dailyAnalysisVoiceToggle(itemId){
  if(_daVoiceBusy)return;
  if(_daVoiceRecorder&&_daVoiceRecorder.state!=='inactive'){_daVoiceRecorder.stop();return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert('Bu qurilmada mikrofon orqali yozish qo‘llab-quvvatlanmaydi.');return;}
- const date=_dailyAnalysisDate;
+ const date=_dailyAnalysisDate,startedAt=Date.now();
  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
  catch(e){alert('Mikrofonga ruxsat berilmadi. Telefon sozlamalaridan mikrofon ruxsatini bering.');return;}
  const types=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
@@ -2175,7 +2175,7 @@ async function dailyAnalysisVoiceToggle(itemId){
    const m=await putBlob(blob,'kunlik-ovoz-'+Date.now()+ext);
    if(!it.voiceResults)it.voiceResults={};
    const previous=it.voiceResults[date];
-   it.voiceResults[date]={id:m.id,type:m.type,name:m.name,dur:Math.max(1,Math.round(blob.size/16000))};
+   it.voiceResults[date]={id:m.id,type:m.type,name:m.name,dur:Math.max(1,Math.round((Date.now()-startedAt)/1000))};
    a.updatedAt=Date.now();
    try{await dailyAnalysisSave();}catch(e){delete it.voiceResults[date];await kd(m.id);throw e;}
    if(previous&&previous.id)await kd(previous.id);
