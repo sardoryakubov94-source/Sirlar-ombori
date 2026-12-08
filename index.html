@@ -1380,6 +1380,7 @@ function blaknotVoiceRender() {
     if (a.err) h += '<div class="sm" style="margin-top:8px;color:var(--dg)">' + esc(a.err) + '</div>';
     if (has) h += '<div class="sm" style="margin-top:8px">✓ Xulosa yozuv matniga qo‘shilgan</div>';
     if (a.tr) h += '<details style="margin-top:8px"><summary class="sm">To‘liq matn</summary><div class="bv-blk">' + esc(a.tr) + '</div></details>';
+    h += '<div class="row" style="margin-top:8px"><button type="button" class="btn g" data-bv="share" data-id="' + esc(a.id) + '">Yuborish</button><button type="button" class="btn g" data-bv="save" data-id="' + esc(a.id) + '">Telefonda saqlash</button></div>';
     h += '<div class="row blaknot-edit-only" style="margin-top:8px">';
     if (!busy) h += '<button type="button" class="btn g" data-bv="ai" data-id="' + esc(a.id) + '">' + (has ? 'Qayta' : 'Matn va xulosa') + '</button>';
     h += '<button type="button" class="btn g" data-bv="del" data-id="' + esc(a.id) + '" style="color:var(--dg)">' + ic('trash', 16) + ' O‘chirish</button></div></div>';
@@ -1391,6 +1392,7 @@ function blaknotVoiceRender() {
     if (act === 'play') blaknotVoicePlay(id, b);
     else if (act === 'ai') blaknotVoiceProcess(id);
     else if (act === 'del') blaknotVoiceDelete(id);
+    else if (act === 'save' || act === 'share') blaknotVoiceExport(id,act);
   };
 }
 
@@ -1450,6 +1452,15 @@ async function blaknotVoicePlay(id, btn) {
   } catch (e) { alert('Ovozni ochib bo‘lmadi'); }
 }
 
+
+async function blaknotVoiceExport(id,action){
+ const a=_bvList.find(x=>x.id===id);if(!a)return;
+ try{const r=await kg(id,'media');if(!r)throw new Error('Ovoz fayli topilmadi.');
+ const type=a.type||r.type||'audio/webm',blob=new Blob([await opn(r)],{type});
+ const ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
+ await userFileAction(blob,userSafeFilename(a.name||'Blaknot-ovoz')+'.'+ext,action);
+ }catch(e){alert('Ovozni eksport qilib bo‘lmadi: '+(e.message||e));}
+}
 async function blaknotVoiceDelete(id) {
   const a = _bvList.find(x => x.id === id); if (!a || a.st === 'busy') return;
   if (!confirm('Ovozli yozuv o‘chirilsinmi?')) return;
