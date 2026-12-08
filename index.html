@@ -458,7 +458,7 @@ async function backup(){
  const ask=prompt("Zaxira nusxa uchun alohida parol yarating (kamida 8 belgi). Bu ilovaga kirish parolidan boshqa bo‘lishi shart:");
  if(ask===null)return;if(ask.length<8)return alert("Tiklash paroli kamida 8 belgidan iborat bo‘lsin.");
  const repeat=prompt("Tiklash parolini takrorlang:");if(repeat===null)return;if(ask!==repeat)return alert("Parollar mos kelmadi.");
- try{await kek(ask,ub(meta.salt));return alert("Tiklash paroli ilovaga kirish paroli bilan bir xil bo‘lishi mumkin emas.");}catch(e){}
+ try{await crypto.subtle.decrypt({name:"AES-GCM",iv:ub(meta.iv)},await kek(ask,ub(meta.salt)),ub(meta.wk));return alert("Tiklash paroli ilovaga kirish paroli bilan bir xil bo‘lishi mumkin emas.");}catch(e){}
  try{
   S.last=Date.now();await save();const v=await kg("vault");
   const payload=E.encode(JSON.stringify({meta,vault:{iv:b64(v.iv),c:b64(v.c)}}));
