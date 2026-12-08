@@ -2238,7 +2238,19 @@ function dailyAnalysisRenderItem(){
 let _daVoiceRecorder=null,_daVoiceChunks=[],_daVoiceItemId=null,_daVoiceBusy=false,_daVoiceUrls=[];
 function dailyAnalysisVoiceRevoke(){_daVoiceUrls.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});_daVoiceUrls=[];}
 function dailyAnalysisVoiceMeta(itemId,date){const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);const it=a&&a.items.find(x=>x.id===itemId);return it&&it.voiceResults?it.voiceResults[date]:null;}
-function dailyAnalysisVoicePlayerHtml(itemId,date){const m=dailyAnalysisVoiceMeta(itemId,date);return m?'<button type="button" class="da-voice-play" onclick="dailyAnalysisVoicePlay(\''+dailyAnalysisEsc(itemId)+'\',\''+dailyAnalysisEsc(date)+'\',this)">▶ Ovoz: '+dailyAnalysisEsc(m.dur||'')+' · Tinglash</button><span class="da-voice-player"></span>':'';}
+function dailyAnalysisVoicePlayerHtml(itemId,date){
+ const m=dailyAnalysisVoiceMeta(itemId,date);if(!m)return '';
+ const id=dailyAnalysisEsc(itemId),dt=dailyAnalysisEsc(date);
+ return '<button type="button" class="da-voice-play" onclick="dailyAnalysisVoicePlay(\''+id+'\',\''+dt+'\',this)">▶ Ovoz: '+dailyAnalysisEsc(m.dur||'')+' · Tinglash</button><button type="button" class="da-voice-play" onclick="dailyAnalysisVoiceExport(\''+id+'\',\''+dt+'\',\'share\')">Yuborish</button><button type="button" class="da-voice-play" onclick="dailyAnalysisVoiceExport(\''+id+'\',\''+dt+'\',\'save\')">Telefonda saqlash</button><span class="da-voice-player"></span>';
+}
+
+async function dailyAnalysisVoiceExport(itemId,date,action){
+ const m=dailyAnalysisVoiceMeta(itemId,date);if(!m)return;
+ try{const rec=await kg(m.id,'media');if(!rec)throw new Error('Ovoz fayli topilmadi.');
+ const type=m.type||rec.type||'audio/webm',blob=new Blob([await opn(rec)],{type}),ext=type.includes('mp4')?'m4a':type.includes('ogg')?'ogg':'webm';
+ await userFileAction(blob,userSafeFilename('Kunlik-tahlil-'+date+'-ovoz')+'.'+ext,action);
+ }catch(e){alert('Ovozni eksport qilib bo‘lmadi: '+(e.message||e));}
+}
 async function dailyAnalysisVoicePlay(itemId,date,btn){
  const m=dailyAnalysisVoiceMeta(itemId,date);if(!m)return;
  try{
