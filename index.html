@@ -2061,8 +2061,8 @@ function dailyAnalysisBack(){if(_dailyAnalysisCurrentId){_dailyAnalysisCurrentId
 function dailyAnalysisRenderList(){
  _dailyAnalysisCurrentId=null;document.getElementById('da-screen-title').textContent='Kunlik tahlil';
  const root=document.getElementById('da-screen'),list=dailyAnalysisData().slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
- root.innerHTML='<div class="da-row" style="justify-content:space-between;margin-bottom:10px"><span class="da-muted">Tahlillar</span><button class="da-btn da-primary" onclick="dailyAnalysisEditTemplate(null)">＋ Yangi tahlil</button></div>'+
- (list.length?list.map(a=>{dailyAnalysisNormalize(a);const ds=[...new Set(a.items.flatMap(it=>Object.keys(it.results||{}).filter(k=>(it.results[k]||'').trim())))].sort(),last=ds[ds.length-1]||'';return '<div class="da-card da-history-card" data-analysis-id="'+dailyAnalysisEsc(a.id)+'" onclick="dailyAnalysisCardClick(\''+dailyAnalysisEsc(a.id)+'\')" onpointerdown="dailyAnalysisHoldStart(\''+dailyAnalysisEsc(a.id)+'\')" onpointerup="dailyAnalysisHoldEnd()" onpointerleave="dailyAnalysisHoldEnd()" onpointercancel="dailyAnalysisHoldEnd()" oncontextmenu="return false"><b>Kunlik tahlil</b><div class="da-muted" style="margin-top:5px">'+a.items.length+' ta mazmun'+(last?' · Oxirgi natija: '+dailyAnalysisEsc(last):' · Hali natija yo‘q')+'</div><div class="da-muted" style="margin-top:7px">'+dailyAnalysisEsc((a.items[0]?.content||'').slice(0,120))+'</div><div class="da-muted" style="margin-top:6px;font-size:11px">Ochish uchun bosing · O‘chirish uchun bosib turing</div></div>';}).join(''):'<div class="da-card da-muted">Hali tahlil yaratilmagan. «Yangi tahlil» tugmasini bosing.</div>');
+ root.innerHTML='<div class="da-row" style="justify-content:space-between;margin-bottom:10px"><span class="da-muted">Tahlillar</span><button class="da-btn" onclick="dailyAnalysisImportPrompt()">Tiklash</button><button class="da-btn da-primary" onclick="dailyAnalysisEditTemplate(null)">＋ Yangi tahlil</button></div>'+
+ (list.length?list.map(a=>{dailyAnalysisNormalize(a);const ds=[...new Set(a.items.flatMap(it=>Object.keys(it.results||{}).filter(k=>(it.results[k]||'').trim())))].sort(),last=ds[ds.length-1]||'';return '<div class="da-card da-history-card" data-analysis-id="'+dailyAnalysisEsc(a.id)+'" onclick="dailyAnalysisCardClick(\''+dailyAnalysisEsc(a.id)+'\')" onpointerdown="dailyAnalysisHoldStart(\''+dailyAnalysisEsc(a.id)+'\')" onpointerup="dailyAnalysisHoldEnd()" onpointerleave="dailyAnalysisHoldEnd()" onpointercancel="dailyAnalysisHoldEnd()" oncontextmenu="return false"><b>Kunlik tahlil</b><div class="da-muted" style="margin-top:5px">'+a.items.length+' ta mazmun'+(last?' · Oxirgi natija: '+dailyAnalysisEsc(last):' · Hali natija yo‘q')+'</div><div class="da-muted" style="margin-top:7px">'+dailyAnalysisEsc((a.items[0]?.content||'').slice(0,120))+'</div><div class="da-muted" style="margin-top:6px;font-size:11px">Ochish uchun bosing · Amallar uchun bosib turing</div></div>';}).join(''):'<div class="da-card da-muted">Hali tahlil yaratilmagan. «Yangi tahlil» tugmasini bosing.</div>');
 }
 function dailyAnalysisNormalize(a){
  if(!Array.isArray(a.items)){
@@ -2097,10 +2097,48 @@ async function dailyAnalysisSaveTemplate(id){
  try{await dailyAnalysisSave();dailyAnalysisOpenItem(a.id);}catch(e){alert('Saqlashda xatolik: '+e.message);}
 }
 let _dailyAnalysisHoldTimer=null,_dailyAnalysisHoldTriggered=false;
-function dailyAnalysisHoldStart(id){clearTimeout(_dailyAnalysisHoldTimer);_dailyAnalysisHoldTriggered=false;_dailyAnalysisHoldTimer=setTimeout(()=>{_dailyAnalysisHoldTriggered=true;dailyAnalysisDeleteTemplate(id);},650);}
+function dailyAnalysisHoldStart(id){clearTimeout(_dailyAnalysisHoldTimer);_dailyAnalysisHoldTriggered=false;_dailyAnalysisHoldTimer=setTimeout(()=>{_dailyAnalysisHoldTriggered=true;dailyAnalysisOpenActions(id);},650);}
 function dailyAnalysisHoldEnd(){clearTimeout(_dailyAnalysisHoldTimer);_dailyAnalysisHoldTimer=null;}
 function dailyAnalysisCardClick(id){if(_dailyAnalysisHoldTriggered){_dailyAnalysisHoldTriggered=false;return;}dailyAnalysisOpenItem(id);}
 async function dailyAnalysisDeleteTemplate(id){if(!confirm('Tahlil va uning barcha kunlik natijalari o‘chirilsinmi?'))return;const l=dailyAnalysisData(),i=l.findIndex(x=>x.id===id);if(i>=0)l.splice(i,1);try{await dailyAnalysisSave();dailyAnalysisRenderList();}catch(e){alert('O‘chirishda xatolik: '+e.message);}}
+function dailyAnalysisText(a){
+ dailyAnalysisNormalize(a);const lines=['KUNLIK TAHLIL','Sana: '+new Date(a.updatedAt||Date.now()).toLocaleDateString('uz-UZ'),''];
+ const dates=[...new Set(a.items.flatMap(it=>Object.keys(it.results||{})))].sort();
+ dates.forEach(date=>{lines.push('===== '+date+' =====');a.items.forEach((it,i)=>{lines.push((i+1)+'. '+(it.content||''));lines.push((it.results||{})[date]||'Javob kiritilmagan');if(it.voiceResults&&it.voiceResults[date])lines.push('Ovozli esdalik biriktirilgan');lines.push('');});});
+ return lines.join('\n');
+}
+async function dailyAnalysisBuildBundle(a){
+ const copy=JSON.parse(JSON.stringify(a)),media={};
+ for(const it of copy.items||[])for(const d of Object.keys(it.voiceResults||{})){const m=it.voiceResults[d];if(!m||!m.id||media[m.id])continue;const rec=await kg(m.id,'media');if(rec)media[m.id]={name:m.name||'ovoz.webm',type:m.type||rec.type||'audio/webm',data:b64(new Uint8Array(await opn(rec)))};}
+ return {format:'sirlar-ombori-daily-analysis-v1',analysis:copy,media};
+}
+async function dailyAnalysisExport(id,action,restore){
+ const a=dailyAnalysisData().find(x=>x.id===id);if(!a)return;
+ try{
+  if(restore){const b=await dailyAnalysisBuildBundle(a);await userFileAction(new Blob([JSON.stringify(b)],{type:'application/json'}),userSafeFilename('Kunlik-tahlil')+'-tiklash.json','save');return;}
+  const pages=await blaknotRenderPdfPages({title:'Kunlik tahlil',category:'Shaxsiy tahlil',date:new Date(a.updatedAt||Date.now()).toLocaleDateString('uz-UZ'),pages:[{text:dailyAnalysisText(a),drawing:null}]});
+  await userFileAction(blaknotMakePdf(pages),userSafeFilename('Kunlik-tahlil-'+(a.updatedAt||Date.now()))+'.pdf',action);
+ }catch(e){alert('Fayl tayyorlanmadi: '+(e.message||e));}
+}
+function dailyAnalysisOpenActions(id){
+ show('<h2 style="margin:0 0 10px">Kunlik tahlil amallari</h2><div class="row"><button class="btn g" id="da-share">Yuborish</button><button class="btn" id="da-save">Telefonda ko‘rsatish</button></div><button class="btn g" id="da-backup" style="width:100%;margin-top:8px">Tiklash nusxasini saqlash</button><div class="row"><button class="btn d" id="da-delete">O‘chirish</button><button class="btn g" id="da-cancel">Bekor</button></div>');
+ $('da-share').onclick=()=>{hideM();dailyAnalysisExport(id,'share',false)};
+ $('da-save').onclick=()=>{hideM();dailyAnalysisExport(id,'save',false)};
+ $('da-backup').onclick=()=>{hideM();dailyAnalysisExport(id,'save',true)};
+ $('da-delete').onclick=()=>{hideM();dailyAnalysisDeleteTemplate(id)};
+ $('da-cancel').onclick=hideM;
+}
+function dailyAnalysisImportPrompt(){
+ const f=document.createElement('input');f.type='file';f.accept='.json,application/json';
+ f.onchange=async()=>{const file=f.files&&f.files[0];if(!file)return;try{
+  const b=JSON.parse(await file.text());if(b.format!=='sirlar-ombori-daily-analysis-v1'||!b.analysis)throw new Error('Bu kunlik tahlil tiklash fayli emas.');
+  const map={};for(const [oldId,m] of Object.entries(b.media||{})){const meta=await putBlob(new Blob([ub(m.data)],{type:m.type||'audio/webm'}),m.name||'ovoz.webm');map[oldId]=meta.id;}
+  const a=b.analysis;a.id='da_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);a.createdAt=Date.now();a.updatedAt=Date.now();
+  (a.items||[]).forEach(it=>Object.values(it.voiceResults||{}).forEach(m=>{if(m&&map[m.id])m.id=map[m.id];}));
+  dailyAnalysisData().push(a);await dailyAnalysisSave();dailyAnalysisRenderList();alert('Kunlik tahlil va ovozli esdaliklar tiklandi.');
+ }catch(e){alert('Tiklab bo‘lmadi: '+(e.message||e));}};f.click();
+}
+
 function dailyAnalysisToday(){return new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);}
 function dailyAnalysisOpenItem(id,date){const a=dailyAnalysisData().find(x=>x.id===id);if(!a)return;dailyAnalysisNormalize(a);_dailyAnalysisCurrentId=id;const ds=[...new Set(a.items.flatMap(it=>Object.keys(it.results||{}).filter(k=>(it.results[k]||'').trim())))].sort();_dailyAnalysisDate=date||ds[ds.length-1]||dailyAnalysisToday();_dailyAnalysisEditing=false;dailyAnalysisRenderItem();}
 function dailyAnalysisNewToday(){
