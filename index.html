@@ -500,17 +500,86 @@ function openSettings(){
  }catch(x){alert(x.message==="The operation failed for an operation-specific reason"?"Tiklash paroli noto‘g‘ri yoki zaxira fayli buzilgan.":(x.message||"Fayl noto‘g‘ri"))}
  finally{e.target.value=""}
 };
- $("s3").onclick=async()=>{if(!confirm("Excel fayl shifrlanmagan va media’siz saqlanadi. Davom etilsinmi?"))return;try{const X=await ensureXLSX();const ws=X.utils.aoa_to_sheet([H,...S.people.map(p=>[p.name,p.cat,(p.phones||"").replace(/\\n/g,", "),p.bday,p.city,p.job,p.where,p.social,p.benefit,p.note,p.rel==="love"?"Sevaman":p.rel==="hate"?"Nafratlanaman":""])]);const wb=X.utils.book_new();X.utils.book_append_sheet(wb,ws,"Royxat");saveFile("royxat.xlsx",X.write(wb,{bookType:"xlsx",type:"array"}))}catch(e){alert(e.message)}};
+ // Excel eksporti: odamlar jadvali + butun shifrlangan seyf + barcha media fayllari.
+ async function readAllMediaForExport(){
+  return await new Promise((resolve,reject)=>{
+   const tx=db.transaction("media","readonly"),st=tx.objectStore("media"),kr=st.getAllKeys(),vr=st.getAll();
+   tx.oncomplete=()=>resolve(vr.result.map((v,i)=>({id:String(kr.result[i]),record:v})));
+   tx.onerror=()=>reject(tx.error||new Error("Media ma’lumotlarini o‘qib bo‘lmadi"));
+  });
+ }
+ function splitExcelValue(section,key,value){
+  const str=String(value??""),size=30000,total=Math.max(1,Math.ceil(str.length/size)),out=[];
+  for(let i=0;i<total;i++)out.push([section,key,i,total,str.slice(i*size,(i+1)*size)]);
+  return out;
+ }
+ $("s3").onclick=async()=>{
+  if(!confirm("Excel faylida odamlar jadvali ochiq ko‘rinishda, qolgan barcha ma’lumotlar esa shifrlangan holda saqlanadi. Blaknot, chizmalar, kunlik tahlillar, media va boshqa ma’lumotlar ham qo‘shiladi. Davom etilsinmi?"))return;
+  try{
+   if(typeof saveBlaknotNotes==="function")await saveBlaknotNotes();
+   await save();
+   const meta=await kg("meta"),vault=await kg("vault");
+   if(!meta||!vault)throw new Error("Ilova zaxira ma’lumotlari topilmadi.");
+   const X=await ensureXLSX(),wb=X.utils.book_new();
+   const peopleWs=X.utils.aoa_to_sheet([H,...S.people.map(p=>[p.name,p.cat,(p.phones||"").replace(/\n/g,", "),p.bday,p.city,p.job,p.where,p.social,p.benefit,p.note,p.rel==="love"?"Sevaman":p.rel==="hate"?"Nafratlanaman":""])]);
+   X.utils.book_append_sheet(wb,peopleWs,"Royxat");
+   const sys=[["section","key","part","parts","value"],...splitExcelValue("system","format","sirlar-ombori-full-v1"),...splitExcelValue("system","meta",JSON.stringify(meta)),...splitExcelValue("system","vault.iv",b64(vault.iv)),...splitExcelValue("system","vault.c",b64(vault.c))];
+   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(sys),"Sirlar");
+   const mediaRows=[["id","type","iv","part","parts","value"]];
+   const media=await readAllMediaForExport();
+   for(const item of media){
+    const rec=item.record;
+    if(!rec||!rec.c||!rec.iv)continue;
+    const parts=splitExcelValue("media",item.id,b64(rec.c));
+    parts.forEach(row=>mediaRows.push([item.id,rec.type||"application/octet-stream",b64(rec.iv),row[2],row[3],row[4]]));
+   }
+   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(mediaRows),"Media");
+   saveFile("sirlar-ombori-toliq.xlsx",X.write(wb,{bookType:"xlsx",type:"array"}));
+   alert("To‘liq Excel nusxa tayyor. Unda odamlar ro‘yxati, barcha shifrlangan dastur ma’lumotlari va media fayllari bor.");
+  }catch(e){alert("Excel eksportida xatolik: "+(e.message||e))}
+ };
  $("s4").onclick=async()=>{try{await ensureXLSX();$("fx").click()}catch(e){alert(e.message)}};
  $("fx").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{
-  const X=await ensureXLSX();const wb=X.read(await f.arrayBuffer(),{type:"array"}),rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:false});
-  const g=(r,ks)=>{for(const k in r){const l=k.toLowerCase().replace(/[‘’'`]/g,"");if(ks.some(x=>l.includes(x)))return String(r[k]).trim()}return""};
+  const X=await ensureXLSX(),wb=X.read(await f.arrayBuffer(),{type:"array"});
+  if(wb.Sheets.Sirlar){
+   const sys=X.utils.sheet_to_json(wb.Sheets.Sirlar,{header:1,defval:""}).slice(1);
+   const grouped={};
+   sys.forEach(r=>{if(r[0]!=="system")return;const k=String(r[1]),part=Number(r[2])||0;(grouped[k]||(grouped[k]=[]))[part]=String(r[4]??"");});
+   const join=k=>(grouped[k]||[]).join("");
+   if(join("format")!=="sirlar-ombori-full-v1")throw new Error("Excel zaxira formati noto‘g‘ri yoki eskirgan.");
+   const meta=JSON.parse(join("meta")),iv=join("vault.iv"),cipher=join("vault.c");
+   if(!meta||!iv||!cipher)throw new Error("Shifrlangan asosiy ma’lumotlar to‘liq emas.");
+   const mediaRows=wb.Sheets.Media?X.utils.sheet_to_json(wb.Sheets.Media,{defval:""}):[];
+   const mediaMap=new Map();
+   for(const r of mediaRows){
+    const id=String(r.id||"");if(!id)continue;
+    let m=mediaMap.get(id);if(!m){m={id,type:String(r.type||"application/octet-stream"),iv:String(r.iv||""),chunks:[]};mediaMap.set(id,m);}
+    m.chunks[Number(r.part)||0]=String(r.value??"");
+   }
+   const media=[...mediaMap.values()].map(m=>({id:m.id,type:m.type,iv:m.iv,c:m.chunks.join("")}));
+   for(const m of media)if(!m.iv||!m.c)throw new Error("Media fayllaridan biri to‘liq emas: "+m.id);
+   if(!confirm("To‘liq tiklash: odamlar, Blaknot yozuvlari va chizmalari, kunlik tahlillar, sozlamalar, barcha media fayllari va boshqa ma’lumotlar shu Excel nusxadagisi bilan almashtiriladi. Davom etilsinmi?"))return;
+   await new Promise((resolve,reject)=>{
+    const tx=db.transaction("media","readwrite"),st=tx.objectStore("media");st.clear();
+    media.forEach(m=>st.put({iv:ub(m.iv),c:ub(m.c).buffer,type:m.type},m.id));
+    tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Media fayllarini tiklab bo‘lmadi"));tx.onabort=()=>reject(tx.error||new Error("Media tiklash bekor qilindi"));
+   });
+   await ks("meta",meta);
+   await ks("vault",{iv:ub(iv),c:ub(cipher).buffer});
+   alert("Barcha ma’lumotlar tiklandi. Endi eski telefondagi ilovaga kirish kodingiz bilan kiring.");
+   lock();return;
+  }
+  // Eski, faqat odamlar ro‘yxati bo‘lgan Excel fayllari bilan moslik saqlanadi.
+  const rows=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:false});
+  const g=(r,ks)=>{for(const k in r){const l=k.toLowerCase().replace(/[‘’'\x60]/g,"");if(ks.some(x=>l.includes(x)))return String(r[k]).trim()}return""};
   let n=0,sk=0;const seen=new Set(S.people.map(p=>(p.name+"|"+p.phones).toLowerCase()));
   for(const r of rows){const name=g(r,["ism","name","fio"]);if(!name){sk++;continue}const phones=g(r,["telefon","phone","tel"]).replace(/[,;]\s*/g,"\n"),id=(name+"|"+phones).toLowerCase();if(seen.has(id)){sk++;continue}seen.add(id);
    let cat=g(r,["kategor","toifa","guruh"]);cat=S.cats.find(c=>c.toLowerCase()===cat.toLowerCase())||S.cats[S.cats.length-1];
    let b=g(r,["tug","birth"]);const m=b.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})$/);if(m)b=m[3]+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0");if(!/^\d{4}-\d{2}-\d{2}$/.test(b))b="";
    S.people.push({id:crypto.randomUUID(),created:Date.now(),photo:"",media:[],name,cat,phones,bday:b,city:g(r,["shahar","manzil","city"]),job:g(r,["kasb","ish","job"]),where:g(r,["qayerda","where"]),social:g(r,["ijtimoiy","instagram","telegram"]),benefit:g(r,["foyda"]),note:g(r,["izoh","note"]),rel:(()=>{const x=g(r,["munosabat","relation"]).toLowerCase();return x.startsWith("sev")?"love":x.startsWith("nafrat")?"hate":""})()});n++}
-  await save();render();hideM();alert(n+" ta qo‘shildi, "+sk+" ta o‘tkazib yuborildi")}catch(x){alert("Faylni o‘qib bo‘lmadi")}};
+  await save();render();hideM();alert(n+" ta qo‘shildi, "+sk+" ta o‘tkazib yuborildi");
+ }catch(x){alert("Excel faylini o‘qib/tiklab bo‘lmadi: "+(x.message||x))}
+ finally{e.target.value=""}};
  $("s5").onclick=async()=>{const s=prompt("Kategoriyalar (vergul bilan, tartibi bir xil qolsin):",S.cats.join(", "));if(!s)return;const n=s.split(",").map(x=>x.trim()).filter(Boolean);if(!n.length)return;const o=S.cats;S.people.forEach(p=>{const i=o.indexOf(p.cat);p.cat=n[i]||n[n.length-1]});S.cats=n;flt="all";await save();hideM();render()};
  $("s6").onclick=async()=>{const a=prompt("Yangi kod (kamida 6 belgi):");if(!a||a.length<6)return alert("Kamida 6 belgi");if(prompt("Kodni takrorlang:")!==a)return alert("Mos emas");await wrap(a);alert("Kod almashtirildi")};
  $("s7").onclick=async()=>{S.cfg=S.cfg||{};const has=!!S.cfg.gkey;const k=prompt("Google Gemini API kaliti (aistudio.google.com/apikey).\nOvozli yozuvni matnga o‘tkazish uchun ovoz Google serveriga yuboriladi. Kalit shifrlangan seyfda saqlanadi.\nHozir: "+(has?"saqlangan":"kiritilmagan")+". Yangi kalitni kiriting; bo‘sh qoldirib OK bossangiz o‘chiriladi.","");if(k===null)return;S.cfg.gkey=k.trim();await save();alert(S.cfg.gkey?"Kalit saqlandi":"Kalit o‘chirildi")}};
