@@ -188,7 +188,7 @@ h2.sh{font-size:15px;color:var(--mu);margin:18px 0 0;font-weight:600}
  <div id="vm" class="hide"></div>
 <!-- BLAKNOT -->
 <div id="vb" class="hide">
-  <div id="blaknot-empty" style="display:none;text-align:center;padding:50px 10px;color:var(--muted)">
+  <div style="display:flex;justify-content:flex-end;margin:0 0 12px"><button class="btn" id="daily-analysis-launch" type="button" style="background:var(--ac);color:#fff;border-color:var(--ac)">☷ Kunlik tahlil</button></div><div id="blaknot-empty" style="display:none;text-align:center;padding:50px 10px;color:var(--muted)">
     <div style="font-size:38px;margin-bottom:10px">📓</div>
     <div style="font-size:13px" data-i18n="blaknot_empty">Hali yozuv yo'q. "+ Yangi" tugmasini bosing.</div>
   </div>
@@ -1890,4 +1890,46 @@ document.addEventListener('DOMContentLoaded', function () {
   if (blaknotFab) blaknotFab.style.display = (typeof tab !== 'undefined' && tab === 'notebook') ? 'flex' : 'none';
 });
 
+</script><style>
+#daily-analysis-overlay{position:fixed;inset:0;z-index:10020;background:var(--bg);color:var(--tx);display:none;flex-direction:column}#daily-analysis-overlay.open{display:flex}
+.da-head{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--bd)}.da-head strong{font-size:18px;flex:1}.da-body{padding:14px;overflow:auto;flex:1;min-height:0}
+.da-card{border:1px solid var(--bd);background:var(--cd);border-radius:13px;padding:13px;margin-bottom:10px}.da-label{display:block;font-size:12px;font-weight:800;color:var(--mu);margin:0 0 7px}
+.da-input,.da-area{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}.da-area{min-height:140px;resize:vertical;line-height:1.5}
+.da-btn{border:1px solid var(--bd);background:var(--cd);color:var(--tx);border-radius:10px;padding:10px 13px;font-weight:700}.da-primary{background:var(--ac);color:#fff;border-color:var(--ac)}.da-muted{color:var(--mu);font-size:12px}.da-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
+<div id="daily-analysis-overlay"><div class="da-head"><button class="sabab-fs-close" onclick="dailyAnalysisBack()">‹</button><strong id="da-screen-title">Kunlik tahlil</strong><button class="sabab-fs-close" onclick="dailyAnalysisClose()">✕</button></div><div class="da-body" id="da-screen"></div></div>
+<script>
+let _dailyAnalysisCurrentId=null,_dailyAnalysisDate='';
+function dailyAnalysisData(){if(!S.dailyAnalyses)S.dailyAnalyses=[];return S.dailyAnalyses;}
+function dailyAnalysisSave(){return save();}
+function dailyAnalysisEsc(v){const d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML;}
+function dailyAnalysisOpen(){document.getElementById('daily-analysis-overlay').classList.add('open');dailyAnalysisRenderList();}
+function dailyAnalysisClose(){document.getElementById('daily-analysis-overlay').classList.remove('open');_dailyAnalysisCurrentId=null;}
+function dailyAnalysisBack(){if(_dailyAnalysisCurrentId){_dailyAnalysisCurrentId=null;dailyAnalysisRenderList();}else dailyAnalysisClose();}
+function dailyAnalysisRenderList(){
+ _dailyAnalysisCurrentId=null;document.getElementById('da-screen-title').textContent='Kunlik tahlil';
+ const root=document.getElementById('da-screen'),list=dailyAnalysisData().slice().sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0));
+ root.innerHTML='<div class="da-row" style="justify-content:space-between;margin-bottom:14px"><span class="da-muted">Tahlil shablonlari</span><button class="da-btn da-primary" onclick="dailyAnalysisEditTemplate(null)">＋ Yangi tahlil</button></div>'+
+ (list.length?list.map(a=>{const ds=Object.keys(a.results||{}).filter(k=>(a.results[k]||'').trim()).sort(),last=ds[ds.length-1]||'';return '<div class="da-card" onclick="dailyAnalysisOpenItem(\''+dailyAnalysisEsc(a.id)+'\')"><b>'+dailyAnalysisEsc(a.name||'Nomsiz tahlil')+'</b><div class="da-muted" style="margin-top:5px">'+(last?'Oxirgi natija: '+dailyAnalysisEsc(last):'Hali natija yo‘q')+'</div><div class="da-muted" style="margin-top:8px">'+dailyAnalysisEsc((a.content||'').slice(0,140))+'</div></div>';}).join(''):'<div class="da-card da-muted">Hali tahlil yaratilmagan. «Yangi tahlil» tugmasini bosing.</div>');
+}
+function dailyAnalysisEditTemplate(id){
+ const a=id?dailyAnalysisData().find(x=>x.id===id):null;document.getElementById('da-screen-title').textContent=a?'Tahlil mazmunini tahrirlash':'Yangi tahlil';
+ document.getElementById('da-screen').innerHTML='<div class="da-card"><label class="da-label">Tahlil nomi</label><input class="da-input" id="da-name" maxlength="100" placeholder="Masalan: O‘zimni anglash" value="'+dailyAnalysisEsc(a?.name||'')+'"><div style="height:14px"></div><label class="da-label">Tahlil mazmuni</label><textarea class="da-area" id="da-content" placeholder="Savol, kuzatuv, vazifa yoki tahlil yo‘nalishini yozing...">'+dailyAnalysisEsc(a?.content||'')+'</textarea><p class="da-muted">Mazmun bir marta saqlanadi va barcha sanalarda bir xil ko‘rinadi.</p></div><div class="da-row"><button class="da-btn da-primary" onclick="dailyAnalysisSaveTemplate(\''+(id||'')+'\')">Saqlash</button><button class="da-btn" onclick="'+(a?'dailyAnalysisOpenItem(\''+dailyAnalysisEsc(id)+'\')':'dailyAnalysisRenderList()')+'">Bekor qilish</button>'+(a?'<button class="da-btn" style="margin-left:auto;color:var(--dg)" onclick="dailyAnalysisDeleteTemplate(\''+dailyAnalysisEsc(id)+'\')">O‘chirish</button>':'')+'</div>';
+}
+async function dailyAnalysisSaveTemplate(id){
+ const name=document.getElementById('da-name').value.trim(),content=document.getElementById('da-content').value.trim();if(!name&&!content){alert('Tahlil nomi yoki mazmunini kiriting.');return;}
+ const list=dailyAnalysisData();let a=id?list.find(x=>x.id===id):null;if(a){a.name=name;a.content=content;a.updatedAt=Date.now();}else{a={id:'da_'+Date.now()+'_'+Math.random().toString(36).slice(2,8),name,content,results:{},createdAt:Date.now(),updatedAt:Date.now()};list.push(a);}
+ try{await dailyAnalysisSave();dailyAnalysisOpenItem(a.id);}catch(e){alert('Saqlashda xatolik: '+e.message);}
+}
+async function dailyAnalysisDeleteTemplate(id){if(!confirm('Tahlil va uning barcha kunlik natijalari o‘chirilsinmi?'))return;const l=dailyAnalysisData(),i=l.findIndex(x=>x.id===id);if(i>=0)l.splice(i,1);try{await dailyAnalysisSave();dailyAnalysisRenderList();}catch(e){alert('O‘chirishda xatolik: '+e.message);}}
+function dailyAnalysisOpenItem(id,date){const a=dailyAnalysisData().find(x=>x.id===id);if(!a)return;_dailyAnalysisCurrentId=id;const ds=Object.keys(a.results||{}).filter(k=>(a.results[k]||'').trim()).sort();_dailyAnalysisDate=date||ds[ds.length-1]||new Date().toLocaleDateString('en-CA');dailyAnalysisRenderItem();}
+function dailyAnalysisRenderItem(){
+ const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);if(!a){dailyAnalysisRenderList();return;}document.getElementById('da-screen-title').textContent=a.name||'Kunlik tahlil';
+ const value=(a.results||{})[_dailyAnalysisDate]||'',root=document.getElementById('da-screen');
+ root.innerHTML='<div class="da-card"><div class="da-row" style="justify-content:space-between"><b>Tahlil mazmuni</b><button class="da-btn" onclick="dailyAnalysisEditTemplate(\''+dailyAnalysisEsc(a.id)+'\')">Tahrirlash</button></div><div style="white-space:pre-wrap;line-height:1.55;margin-top:10px">'+dailyAnalysisEsc(a.content||'Mazmun kiritilmagan')+'</div></div><div class="da-card"><div class="da-row" style="justify-content:space-between"><b>Tahlil natijasi</b><span class="da-muted">Kalendar orqali kun tanlang</span></div><label class="da-label" style="margin-top:12px">Sana</label><input class="da-input" type="date" id="da-date" value="'+dailyAnalysisEsc(_dailyAnalysisDate)+'" onchange="dailyAnalysisChangeDate(this.value)"><textarea class="da-area" id="da-result" style="margin-top:12px;min-height:220px" placeholder="Shu kunning tahlil natijasi yoki kuzatuvini yozing...">'+dailyAnalysisEsc(value)+'</textarea><div class="da-row" style="margin-top:12px"><button class="da-btn da-primary" onclick="dailyAnalysisSaveResult()">Natijani saqlash</button><span id="da-save-state" class="da-muted"></span></div><div class="da-muted" style="margin-top:10px" id="da-dates"></div></div><button class="da-btn" onclick="dailyAnalysisRenderList()">Barcha tahlillar</button>';
+ const ds=Object.keys(a.results||{}).filter(k=>(a.results[k]||'').trim()).sort();const el=document.getElementById('da-dates');if(el)el.textContent=ds.length?'Natija mavjud sanalar: '+ds.join(' · '):'Hozircha saqlangan kunlik natija yo‘q.';
+}
+function dailyAnalysisChangeDate(date){if(!date)return;const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);if(!a)return;const cur=document.getElementById('da-result').value;if(cur.trim()&&cur!==(a.results||{})[_dailyAnalysisDate]&&!confirm('Joriy natija saqlanmagan. Sanani almashtirasizmi?')){document.getElementById('da-date').value=_dailyAnalysisDate;return;}_dailyAnalysisDate=date;dailyAnalysisRenderItem();}
+async function dailyAnalysisSaveResult(){const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);if(!a)return;const v=document.getElementById('da-result').value;if(!a.results)a.results={};if(v.trim())a.results[_dailyAnalysisDate]=v;else delete a.results[_dailyAnalysisDate];a.updatedAt=Date.now();try{await dailyAnalysisSave();document.getElementById('da-save-state').textContent='Saqlandi';}catch(e){alert('Natijani saqlab bo‘lmadi: '+e.message);}}
+document.addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('daily-analysis-launch');if(b)b.addEventListener('click',dailyAnalysisOpen);});
 </script></body></html>
