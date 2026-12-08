@@ -2036,6 +2036,7 @@ document.addEventListener('DOMContentLoaded', function () {
 #daily-analysis-overlay .da-voice-status{font-size:10px;color:var(--mu);flex:1;min-width:0;line-height:1.25}
 #daily-analysis-overlay .da-voice-ai{font-size:10px;font-weight:700;padding:6px 7px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--ac);white-space:nowrap}
 #daily-analysis-overlay .da-voice-ai:disabled{opacity:.55}
+#daily-analysis-overlay .da-voice-play{font-size:10px;font-weight:700;padding:6px 8px;border:1px solid var(--bd);border-radius:8px;background:var(--cd);color:var(--tx);white-space:nowrap}#daily-analysis-overlay .da-voice-player{display:inline-flex;align-items:center;min-width:0;flex:1}#daily-analysis-overlay .da-audio-player{width:100%;height:34px;max-width:230px}#daily-analysis-overlay .da-voice-read{margin-top:7px}#daily-analysis-overlay .da-voice-tools .da-voice-ai{flex:0 0 auto}#daily-analysis-overlay .da-voice-tools .da-voice-status{overflow:hidden;text-overflow:ellipsis}
 /* Kunlik tahlil: ixcham savol-javob kartalari */
 #daily-analysis-overlay .da-pair{padding:9px 10px;margin-bottom:8px}
 #daily-analysis-overlay .da-prompt-head{align-items:flex-start;gap:8px;margin-bottom:7px}
@@ -2114,8 +2115,8 @@ function dailyAnalysisRenderItem(){
  const cards=a.items.map((it,i)=>{
   const value=(it.results||{})[_dailyAnalysisDate]||'',hasSaved=!!value.trim();
   const result=_dailyAnalysisEditing
-   ? '<textarea class="da-area da-result-item" data-item-id="'+dailyAnalysisEsc(it.id)+'" placeholder="Javobingiz, kuzatuvingiz yoki xulosangiz...">'+dailyAnalysisEsc(value)+'</textarea><div class="da-voice-tools" data-da-voice-tools="'+dailyAnalysisEsc(it.id)+'"><button type="button" class="da-voice-icon" onclick="dailyAnalysisVoiceToggle(\''+dailyAnalysisEsc(it.id)+'\')" title="Ovoz yozish" aria-label="Ovoz yozish">🎙</button><span class="da-voice-status" id="da-voice-status-'+dailyAnalysisEsc(it.id)+'">Ovoz bilan javob berish</span><button type="button" class="da-voice-ai" onclick="dailyAnalysisVoiceTranscribe(\''+dailyAnalysisEsc(it.id)+'\')">AI · Ovoz → Matn</button></div>'
-   : '<div class="da-read-answer">'+(hasSaved?dailyAnalysisEsc(value):'<span class="da-muted">Hozircha javob yozilmagan.</span>')+'</div>';
+   ? '<textarea class="da-area da-result-item" data-item-id="'+dailyAnalysisEsc(it.id)+'" placeholder="Javobingiz, kuzatuvingiz yoki xulosangiz...">'+dailyAnalysisEsc(value)+'</textarea><div class="da-voice-tools" data-da-voice-tools="'+dailyAnalysisEsc(it.id)+'"><button type="button" class="da-voice-icon" onclick="dailyAnalysisVoiceToggle(\''+dailyAnalysisEsc(it.id)+'\')" title="Ovoz yozish" aria-label="Ovoz yozish">🎙</button><span class="da-voice-status" id="da-voice-status-'+dailyAnalysisEsc(it.id)+'">Ovoz yozish / eshitish</span><button type="button" class="da-voice-ai" onclick="dailyAnalysisVoiceTranscribe(\''+dailyAnalysisEsc(it.id)+'\')">AI · Matn</button><span class="da-voice-player">'+dailyAnalysisVoicePlayerHtml(it.id,_dailyAnalysisDate)+'</span></div>'
+   : '<div class="da-read-answer">'+(hasSaved?dailyAnalysisEsc(value):'<span class="da-muted">Hozircha javob yozilmagan.</span>')+'</div>'+(dailyAnalysisVoiceMeta(it.id,_dailyAnalysisDate)?'<div class="da-voice-tools da-voice-read">'+dailyAnalysisVoicePlayerHtml(it.id,_dailyAnalysisDate)+'</div>':'');
   return '<section class="da-card da-pair"><div class="da-prompt-head"><span class="da-number">'+(i+1)+'</span><div class="da-prompt-text">'+dailyAnalysisEsc(it.content)+'</div></div><div class="da-answer"><div class="da-section-label">TAHLIL NATIJASI</div>'+result+'</div></section>';
  }).join('');
  const hasDate=savedCount>0;
@@ -2127,31 +2128,70 @@ function dailyAnalysisRenderItem(){
  const el=document.getElementById('da-dates');if(el)el.textContent=ds.length?'Saqlangan sanalar: '+ds.join(' · '):'Hozircha saqlangan kunlik natija yo‘q.';
 }
 
-let _daVoiceRecorder=null,_daVoiceChunks=[],_daVoiceBlob=null,_daVoiceItemId=null,_daVoiceBusy=false;
+let _daVoiceRecorder=null,_daVoiceChunks=[],_daVoiceItemId=null,_daVoiceBusy=false,_daVoiceUrls=[];
+function dailyAnalysisVoiceRevoke(){_daVoiceUrls.forEach(u=>{try{URL.revokeObjectURL(u)}catch(e){}});_daVoiceUrls=[];}
+function dailyAnalysisVoiceMeta(itemId,date){const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);const it=a&&a.items.find(x=>x.id===itemId);return it&&it.voiceResults?it.voiceResults[date]:null;}
+function dailyAnalysisVoicePlayerHtml(itemId,date){const m=dailyAnalysisVoiceMeta(itemId,date);return m?'<button type="button" class="da-voice-play" onclick="dailyAnalysisVoicePlay(\''+dailyAnalysisEsc(itemId)+'\',\''+dailyAnalysisEsc(date)+'\',this)">▶ Ovoz: '+dailyAnalysisEsc(m.dur||'')+' · Tinglash</button><span class="da-voice-player"></span>':'';}
+async function dailyAnalysisVoicePlay(itemId,date,btn){
+ const m=dailyAnalysisVoiceMeta(itemId,date);if(!m)return;
+ try{
+  const rec=await kg(m.id,'media');if(!rec)throw new Error('Ovoz fayli topilmadi');
+  const blob=new Blob([await opn(rec)],{type:m.type||rec.type||'audio/webm'});
+  const url=URL.createObjectURL(blob);_daVoiceUrls.push(url);
+  const box=btn.parentElement.querySelector('.da-voice-player');
+  if(!box)return;
+  box.innerHTML='';const audio=document.createElement('audio');audio.controls=true;audio.preload='metadata';audio.playsInline=true;audio.src=url;audio.className='da-audio-player';box.appendChild(audio);
+  try{await audio.play()}catch(e){}
+ }catch(e){alert('Ovozni ochib bo‘lmadi: '+(e.message||e));}
+}
 async function dailyAnalysisVoiceToggle(itemId){
  if(_daVoiceBusy)return;
  if(_daVoiceRecorder&&_daVoiceRecorder.state!=='inactive'){_daVoiceRecorder.stop();return;}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){alert('Bu qurilmada mikrofon orqali yozish qo‘llab-quvvatlanmaydi.');return;}
+ const date=_dailyAnalysisDate;
  let stream;try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
  catch(e){alert('Mikrofonga ruxsat berilmadi. Telefon sozlamalaridan mikrofon ruxsatini bering.');return;}
  const types=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
  const mt=types.find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
  let mr;try{mr=mt?new MediaRecorder(stream,{mimeType:mt}):new MediaRecorder(stream);}
  catch(e){stream.getTracks().forEach(t=>t.stop());alert('Ovoz yozishni boshlab bo‘lmadi.');return;}
- _daVoiceItemId=itemId;_daVoiceChunks=[];_daVoiceBlob=null;_daVoiceRecorder=mr;
+ _daVoiceItemId=itemId;_daVoiceChunks=[];_daVoiceRecorder=mr;
  const status=document.getElementById('da-voice-status-'+itemId);
- if(status)status.textContent='● Yozilmoqda… tugatish uchun mikrofonni bosing';
+ const mic=document.querySelector('[data-da-voice-tools="'+CSS.escape(itemId)+'"] .da-voice-icon');
+ if(mic){mic.textContent='■';mic.title='Yozishni to‘xtatish';}
+ if(status)status.textContent='● Yozilmoqda… to‘xtatish uchun ■ ni bosing';
  mr.ondataavailable=e=>{if(e.data&&e.data.size)_daVoiceChunks.push(e.data);};
- mr.onstop=()=>{try{stream.getTracks().forEach(t=>t.stop());}catch(e){}
-  _daVoiceBlob=new Blob(_daVoiceChunks,{type:mr.mimeType||mt||'audio/webm'});_daVoiceRecorder=null;
-  const st=document.getElementById('da-voice-status-'+itemId);
-  if(st)st.textContent=_daVoiceBlob.size?'Ovoz tayyor · AI tugmasini bosing':'Ovoz yozilmadi';};
+ mr.onstop=async()=>{
+  try{stream.getTracks().forEach(t=>t.stop());}catch(e){}
+  _daVoiceRecorder=null;
+  if(mic){mic.textContent='🎙';mic.title='Ovoz yozish';}
+  const blob=new Blob(_daVoiceChunks,{type:mr.mimeType||mt||'audio/webm'});
+  _daVoiceChunks=[];
+  if(!blob.size){if(status)status.textContent='Ovoz yozilmadi';return;}
+  const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId),it=a&&a.items.find(x=>x.id===itemId);
+  if(!it){if(status)status.textContent='Tahlil topilmadi';return;}
+  try{
+   const ext=blob.type.includes('mp4')?'.m4a':blob.type.includes('ogg')?'.ogg':'.webm';
+   const m=await putBlob(blob,'kunlik-ovoz-'+Date.now()+ext);
+   if(!it.voiceResults)it.voiceResults={};
+   const previous=it.voiceResults[date];
+   it.voiceResults[date]={id:m.id,type:m.type,name:m.name,dur:Math.max(1,Math.round(blob.size/16000))};
+   a.updatedAt=Date.now();
+   try{await dailyAnalysisSave();}catch(e){delete it.voiceResults[date];await kd(m.id);throw e;}
+   if(previous&&previous.id)await kd(previous.id);
+   if(status)status.textContent='✓ Ovoz saqlandi. Internet kerak emas.';
+   const toolsBox=document.querySelector('[data-da-voice-tools="'+CSS.escape(itemId)+'"]');
+   const player=toolsBox&&toolsBox.querySelector('.da-voice-player');
+   if(player)player.innerHTML='<button type="button" class="da-voice-play" onclick="dailyAnalysisVoicePlay(\''+dailyAnalysisEsc(itemId)+'\',\''+dailyAnalysisEsc(date)+'\',this)">▶ Ovoz saqlandi · Tinglash</button><span class="da-voice-player"></span>';
+  }catch(e){if(status)status.textContent='Ovozni saqlab bo‘lmadi: '+(e.message||e);}
+ };
  mr.start(1000);
 }
 async function dailyAnalysisVoiceTranscribe(itemId){
  if(_daVoiceBusy)return;
- if(!_daVoiceBlob||_daVoiceItemId!==itemId||!_daVoiceBlob.size){alert('Avval mikrofon orqali javobingizni yozib, yozishni to‘xtating.');return;}
- if(!bvKey()){alert('AI kaliti topilmadi. Blaknotdagi Sozlamalar → AI kalit (ovoz → matn) bo‘limida saqlangan Gemini kalitidan foydalaning.');return;}
+ const meta=dailyAnalysisVoiceMeta(itemId,_dailyAnalysisDate);
+ if(!meta){alert('Avval ovoz yozib, saqlang.');return;}
+ if(!bvKey()){alert('AI kaliti topilmadi. Blaknotdagi Sozlamalar → AI kalit bo‘limidagi Gemini kalitidan foydalaniladi. Ovoz yozuvi esa saqlangan.');return;}
  _daVoiceBusy=true;
  const status=document.getElementById('da-voice-status-'+itemId);
  const toolsBox=document.querySelector('[data-da-voice-tools="'+CSS.escape(itemId)+'"]');
@@ -2159,20 +2199,20 @@ async function dailyAnalysisVoiceTranscribe(itemId){
  if(btn){btn.disabled=true;btn.textContent='AI ishlamoqda…';}
  if(status)status.textContent='Ovoz matnga aylantirilmoqda…';
  try{
-  const chunks=await bvToWavChunks(await _daVoiceBlob.arrayBuffer()),texts=[];
+  const rec=await kg(meta.id,'media');if(!rec)throw new Error('Saqlangan ovoz fayli topilmadi.');
+  const chunks=await bvToWavChunks(await opn(rec)),texts=[];
   for(let i=0;i<chunks.length;i++){
    if(status)status.textContent=chunks.length>1?'Matnga o‘tkazilmoqda ('+(i+1)+'/'+chunks.length+')…':'AI matn tayyorlamoqda…';
    const t=await bvGemini([{inline_data:{mime_type:'audio/wav',data:chunks[i]}},{text:BV_PROMPT_TR}],false);
    if(t)texts.push(t);
   }
   const transcript=texts.join(' ').replace(/\s+/g,' ').trim();
-  if(!transcript)throw new Error('Ovozdan matn olinmadi. Mikrofonni yaqinroq tutib qayta yozing.');
+  if(!transcript)throw new Error('Ovozdan matn olinmadi. Mikrofonni yaqinroq tutib qayta urinib ko‘ring.');
   const area=[...document.querySelectorAll('#da-screen .da-result-item')].find(x=>x.dataset.itemId===itemId);
-  if(!area)throw new Error('Javob maydoni topilmadi. Tahlil oynasini yopmasdan qayta urinib ko‘ring.');
+  if(!area)throw new Error('Javob maydoni topilmadi.');
   area.value=(area.value.trim()?area.value.trim()+'\n':'')+transcript;
-  if(status)status.textContent='✓ Matn natijaga qo‘shildi. Saqlash tugmasini bosing.';
-  _daVoiceBlob=null;_daVoiceChunks=[];_daVoiceItemId=null;
- }catch(e){if(status)status.textContent=e.message||'Ovoz matnga aylantirilmadi.';}
+  if(status)status.textContent='✓ Matn qo‘shildi. Ovoz ham saqlangan. Natijalarni saqlash tugmasini bosing.';
+ }catch(e){if(status)status.textContent=(e.message||'Matnga aylantirish amalga oshmadi.')+' · Ovoz saqlangan, qayta eshitishingiz mumkin.';}
  finally{_daVoiceBusy=false;if(btn){btn.disabled=false;btn.textContent='AI · Ovoz → Matn';}}
 }
 function dailyAnalysisChangeDate(date){if(!date)return;const a=dailyAnalysisData().find(x=>x.id===_dailyAnalysisCurrentId);if(!a)return;const inputs=[...document.querySelectorAll('#da-screen .da-result-item')];const changed=_dailyAnalysisEditing&&inputs.some(el=>el.value.trim()!==(a.items.find(it=>it.id===el.dataset.itemId)?.results||{})[_dailyAnalysisDate]||'');if(changed&&!confirm('Joriy sana uchun kiritilgan, hali saqlanmagan natijalar yo‘qoladi. Sanani almashtirasizmi?')){document.getElementById('da-date').value=_dailyAnalysisDate;return;}_dailyAnalysisDate=date;_dailyAnalysisEditing=false;dailyAnalysisRenderItem();}
