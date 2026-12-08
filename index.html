@@ -1961,6 +1961,14 @@ document.addEventListener('DOMContentLoaded', function () {
 #daily-analysis-overlay .da-btn{min-height:40px;cursor:pointer}
 #daily-analysis-overlay .da-muted{line-height:1.45}
 @media(max-width:420px){#daily-analysis-overlay .da-body{padding:10px}#daily-analysis-overlay .da-pair{padding:11px}}
+/* Kunlik tahlil: ixcham savol-javob kartalari */
+#daily-analysis-overlay .da-pair{padding:9px 10px;margin-bottom:8px}
+#daily-analysis-overlay .da-prompt-head{align-items:flex-start;gap:8px;margin-bottom:7px}
+#daily-analysis-overlay .da-number{margin-top:1px}
+#daily-analysis-overlay .da-prompt-text{font-size:13px;line-height:1.4;min-width:0;flex:1}
+#daily-analysis-overlay .da-answer{margin-top:9px;padding-top:8px}
+#daily-analysis-overlay .da-read-answer{font-size:14px;line-height:1.45;padding:6px 0 0}
+#daily-analysis-overlay .da-section-label{font-size:10px}
 </style>
 <div id="daily-analysis-overlay"><div class="da-head"><button class="sabab-fs-close" onclick="dailyAnalysisBack()">‹</button><strong id="da-screen-title">Kunlik tahlil</strong><button class="sabab-fs-close" onclick="dailyAnalysisClose()">✕</button></div><div class="da-body" id="da-screen"></div></div>
 <script>
@@ -2033,7 +2041,7 @@ function dailyAnalysisRenderItem(){
   const result=_dailyAnalysisEditing
    ? '<textarea class="da-area da-result-item" data-item-id="'+dailyAnalysisEsc(it.id)+'" placeholder="Javobingiz, kuzatuvingiz yoki xulosangiz...">'+dailyAnalysisEsc(value)+'</textarea>'
    : '<div class="da-read-answer">'+(hasSaved?dailyAnalysisEsc(value):'<span class="da-muted">Hozircha javob yozilmagan.</span>')+'</div>';
-  return '<section class="da-card da-pair"><div class="da-prompt-head"><span class="da-number">'+(i+1)+'</span><span class="da-section-label">TAHLIL MAZMUNI</span></div><div class="da-prompt-text">'+dailyAnalysisEsc(it.content)+'</div><div class="da-answer"><div class="da-section-label">TAHLIL NATIJASI</div>'+result+'</div></section>';
+  return '<section class="da-card da-pair"><div class="da-prompt-head"><span class="da-number">'+(i+1)+'</span><div class="da-prompt-text">'+dailyAnalysisEsc(it.content)+'</div></div><div class="da-answer"><div class="da-section-label">TAHLIL NATIJASI</div>'+result+'</div></section>';
  }).join('');
  const hasDate=savedCount>0;
  const actions=_dailyAnalysisEditing
