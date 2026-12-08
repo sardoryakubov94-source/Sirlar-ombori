@@ -380,11 +380,34 @@ function rPeople(){const t=today(),P=S.people;
  $("list").innerHTML=l.length?l.map(p=>`<div class="item" data-id="${p.id}">${p.photo?`<img class="av" src="${p.photo}">`:`<div class="av">${esc((p.name||"?")[0].toUpperCase())}</div>`}<div style="flex:1"><div><b>${esc(p.name)}</b> ${p.star?ic("star",14,"#f0b04a"):""}${p.rem&&p.rem<=t?ic("clock",14):""}${p.rel==="love"?ic("heart",14,"#ff6b81"):p.rel==="hate"?ic("ban",14):""}</div><div class="sm">${esc([(p.phones||"").split("\n")[0],p.city,p.job].filter(Boolean).join(" · "))}</div><span class="tag">${esc(p.cat)}</span>${(p.tags||"").split(",").filter(x=>x.trim()).map(x=>`<span class="tag">#${esc(x.trim())}</span>`).join("")}</div></div>`).join(""):`<div class="empty">Bu bo‘limda hozircha hech kim yo‘q. “+” tugmasini bosing.</div>`;
  $("list").querySelectorAll(".item").forEach(e=>e.onclick=()=>view(e.dataset.id))}
 function rMedia(){const A=allMedia().sort((a,b)=>(b.m.t||0)-(a.m.t||0)),K=[["image",ic("image",16)+" Rasmlar"],["video",ic("video",16)+" Videolar"],["audio",ic("mic",16)+" Ovozlar"],["doc",ic("file",16)+" Hujjatlar"]],L=A.filter(x=>x.m.kind===mk2);
- $("vm").innerHTML=`<div class="seg">${K.map(([k,l])=>`<div class="chip ${k===mk2?"on":""}" data-k="${k}">${l} (${A.filter(x=>x.m.kind===k).length})</div>`).join("")}</div>`+(L.length?`<div class="${mk2==="image"?"gr":""}">${L.map(({m,o})=>mk2==="image"?`<div class="gi" data-id="${m.id}">${m.th?`<img src="${m.th}">`:ic("image",30)}<u data-d="${m.id}">${ic("trash",16)}</u></div>`:`<div class="mi" data-id="${m.id}"><span>${ic(ico[m.kind],18)} ${esc(m.name)}${o?` <small class="sm">· ${esc(o.name)}</small>`:""}</span><u data-d="${m.id}">${ic("trash",16)}</u></div>`).join("")}</div>`:`<div class="empty">Hali hech narsa yo‘q. “+” tugmasini bosing.</div>`);
+ $("vm").innerHTML=`<div class="row" style="margin:6px 0"><button class="btn g" id="media-restore">Telefondan tiklash</button></div><div class="seg">${K.map(([k,l])=>`<div class="chip ${k===mk2?"on":""}" data-k="${k}">${l} (${A.filter(x=>x.m.kind===k).length})</div>`).join("")}</div>`+(L.length?`<div class="${mk2==="image"?"gr":""}">${L.map(({m,o})=>mk2==="image"?`<div class="gi" data-id="${m.id}">${m.th?`<img src="${m.th}">`:ic("image",30)}<u data-d="${m.id}">${ic("trash",16)}</u></div>`:`<div class="mi" data-id="${m.id}"><span>${ic(ico[m.kind],18)} ${esc(m.name)}${o?` <small class="sm">· ${esc(o.name)}</small>`:""}</span><u data-d="${m.id}">${ic("trash",16)}</u></div>`).join("")}</div>`:`<div class="empty">Hali hech narsa yo‘q. “+” tugmasini bosing.</div>`);
+ $("vm").querySelector("#media-restore").onclick=()=>pickFiles(async(f,n)=>{await addS(f,n)});
  $("vm").querySelectorAll(".chip").forEach(e=>e.onclick=()=>{mk2=e.dataset.k;render()});
- $("vm").querySelectorAll("[data-id]").forEach(e=>e.onclick=()=>playMedia(A.find(x=>x.m.id===e.dataset.id).m));
+ $("vm").querySelectorAll("[data-id]").forEach(e=>{const m=A.find(x=>x.m.id===e.dataset.id)?.m;if(!m)return;bindMediaHold(e,m);e.onclick=()=>{if(e._mediaHeld){e._mediaHeld=false;return;}playMedia(m)}});
  $("vm").querySelectorAll("[data-d]").forEach(e=>e.onclick=async ev=>{ev.stopPropagation();if(!confirm("O‘chirilsinmi?"))return;const x=A.find(y=>y.m.id===e.dataset.d);await kd(x.m.id);if(x.o)x.o.media=x.o.media.filter(m=>m.id!==x.m.id);else S.media=S.media.filter(m=>m.id!==x.m.id);await save();render()})}
 async function putBlob(b,name){const kind=b.type.startsWith("image")?"image":b.type.startsWith("video")?"video":b.type.startsWith("audio")?"audio":"doc";const id=crypto.randomUUID();await ks(id,{...await seal(await b.arrayBuffer()),type:b.type},"media");let th="";if(kind==="image"){try{th=await thumb(b)}catch(e){}}return{id,kind,type:b.type,name,th,t:Date.now()}}
+function bindMediaHold(el,m){
+ let timer=null,down=false,x=0,y=0;
+ el.addEventListener('pointerdown',e=>{down=true;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{if(!down)return;el._mediaHeld=true;if(navigator.vibrate)try{navigator.vibrate(20)}catch(_){}mediaOpenActions(m.id);},600);});
+ const clear=()=>{down=false;clearTimeout(timer);};
+ el.addEventListener('pointerup',clear);el.addEventListener('pointercancel',clear);el.addEventListener('pointerleave',clear);
+ el.addEventListener('pointermove',e=>{if(down&&Math.hypot(e.clientX-x,e.clientY-y)>12)clear();});
+ el.addEventListener('contextmenu',e=>e.preventDefault());
+}
+async function mediaExport(id,action){
+ const x=allMedia().find(z=>z.m.id===id);if(!x)return;
+ try{const r=await kg(id,'media');if(!r)throw new Error('Fayl topilmadi.');
+ const blob=new Blob([await opn(r)],{type:x.m.type||r.type||'application/octet-stream'});
+ await userFileAction(blob,userSafeFilename(x.m.name||'media'),action);
+ }catch(e){alert('Media faylini eksport qilib bo‘lmadi: '+(e.message||e));}
+}
+function mediaOpenActions(id){
+ show('<h2 style="margin:0 0 12px">Media fayli</h2><div class="row"><button class="btn g" id="media-share">Yuborish</button><button class="btn" id="media-save">Telefonda ko‘rsatish</button></div><button class="btn g" id="media-cancel" style="width:100%;margin-top:8px">Yopish</button>');
+ $('media-share').onclick=()=>{hideM();mediaExport(id,'share')};
+ $('media-save').onclick=()=>{hideM();mediaExport(id,'save')};
+ $('media-cancel').onclick=hideM;
+}
+
 async function addS(b,name){const m=await putBlob(b,name);if(!m)return;S.media.push(m);mk2=m.kind;await save();render()}
 function pickFiles(h){$("fm").onchange=async e=>{for(const f of e.target.files)await h(f,f.name);e.target.value=""};$("fm").click()}
 function openAddMedia(){show(`<h1 style="font-size:20px">Media qo‘shish</h1><div class="row"><button class="btn g" id="a1">${ic("file",18)} Fayl</button><button class="btn g" id="a2">${ic("camera",18)} Kamera</button><button class="btn g" id="a3">${ic("mic",18)} Ovoz</button></div><button class="btn g" id="x" style="width:100%;margin-top:12px">Yopish</button>`);$("x").onclick=hideM;$("a1").onclick=()=>pickFiles(async(f,n)=>{await addS(f,n);hideM()});$("a2").onclick=()=>cam(true,addS);$("a3").onclick=()=>cam(false,addS)}
