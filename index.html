@@ -682,7 +682,7 @@ function renderBlaknotList() {
   const empty = document.getElementById('blaknot-empty');
   if (!wrap) return;
   let list = _blaknotNotes.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  wrap.innerHTML = '';
+  wrap.innerHTML = '<div class="row" style="margin-bottom:8px"><button class="btn g" type="button" onclick="blaknotImportBundlePrompt()">Tiklash uchun faylni tanlash</button></div>';
   if (empty) empty.style.display = list.length === 0 ? 'block' : 'none';
   list.forEach(n => {
     const card = document.createElement('div');
@@ -730,7 +730,7 @@ function blaknotOpenCardSettings(id) {
   show(`<h1 style="font-size:20px">Yozuv sozlamalari</h1>
  <label>Yozuv nomi</label><input id="bn_name" value="${esc(n.title || '')}" placeholder="Sarlavhasiz">
  <label>Karta rangi</label><div class="row" id="bn_cols" style="flex-wrap:wrap">${BN_COLORS.map(c => `<button type="button" class="bn-sw ${c === color ? 'on' : ''}" data-c="${c}" style="background:${c || 'var(--cd)'}" title="${c ? 'Rang' : 'Rangsiz'}"></button>`).join('')}</div>
- <div class="row" style="margin-top:14px"><button class="btn g" id="bn_open">Ochish</button><button class="btn d" id="bn_del">${ic('trash', 16)} O‘chirish</button></div>
+ <div class="row" style="margin-top:14px"><button class="btn g" id="bn_open">Ochish</button><button class="btn g" id="bn_share">Yuborish</button></div><div class="row"><button class="btn" id="bn_phone">Telefonda ko‘rsatish</button><button class="btn g" id="bn_bundle">Tiklash nusxasi</button><button class="btn d" id="bn_del">${ic('trash', 16)} O‘chirish</button></div>
  <div class="row"><button class="btn g" id="x">Bekor</button><button class="btn" id="bn_save">Saqlash</button></div>`);
   $('x').onclick = hideM;
   $('bn_cols').querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
@@ -745,6 +745,9 @@ function blaknotOpenCardSettings(id) {
     renderBlaknotList();
   };
   $('bn_open').onclick = () => { hideM(); openBlaknotEditor(id); };
+  $('bn_share').onclick = () => { hideM(); blaknotExportSavedNote(id,'share'); };
+  $('bn_phone').onclick = () => { hideM(); blaknotExportSavedNote(id,'save'); };
+  $('bn_bundle').onclick = () => { hideM(); blaknotSaveRestoreBundle(id); };
   $('bn_del').onclick = async () => {
     if (!confirm('Ushbu yozuvni o‘chirishni istaysizmi?')) return;
     (n.audios || []).forEach(a => kd(a.id));
@@ -1207,6 +1210,35 @@ async function blaknotExportExcel(){
 }
 function blaknotToggleExportMenu(){const m=document.getElementById('blaknot-export-menu');if(m)m.style.display=m.style.display==='flex'?'none':'flex';}
 function blaknotCloseExportMenu(){const m=document.getElementById('blaknot-export-menu');if(m)m.style.display='none';}
+async function blaknotExportSavedNote(id,action){
+ const n=_blaknotNotes.find(x=>x.id===id);if(!n)return;
+ try{
+  const pages=Array.isArray(n.pages)&&n.pages.length?n.pages:[{text:n.text||'',drawing:n.drawing||null}];
+  const rendered=await blaknotRenderPdfPages({title:n.title||'Blaknot yozuvi',category:n.category||'',date:new Date(n.updatedAt||Date.now()).toLocaleString('uz-UZ'),pages});
+  await userFileAction(blaknotMakePdf(rendered),userSafeFilename(n.title||'Blaknot')+'.pdf',action);
+ }catch(e){alert('Yozuv eksport qilinmadi: '+(e.message||e));}
+}
+async function blaknotBuildBundle(n){
+ const copy=JSON.parse(JSON.stringify(n)),media={};
+ for(const a of copy.audios||[]){const rec=await kg(a.id,'media');if(rec)media[a.id]={name:a.name||'ovoz.webm',type:a.type||rec.type||'audio/webm',data:b64(new Uint8Array(await opn(rec)))};}
+ return {format:'sirlar-ombori-blaknot-v1',note:copy,media};
+}
+async function blaknotSaveRestoreBundle(id){
+ const n=_blaknotNotes.find(x=>x.id===id);if(!n)return;
+ try{const b=await blaknotBuildBundle(n);await userFileAction(new Blob([JSON.stringify(b)],{type:'application/json'}),userSafeFilename(n.title||'Blaknot')+'-tiklash.json','save');}
+ catch(e){alert('Tiklash nusxasi tayyorlanmadi: '+(e.message||e));}
+}
+function blaknotImportBundlePrompt(){
+ const f=document.createElement('input');f.type='file';f.accept='.json,application/json';
+ f.onchange=async()=>{const file=f.files&&f.files[0];if(!file)return;try{
+  const b=JSON.parse(await file.text());if(b.format!=='sirlar-ombori-blaknot-v1'||!b.note)throw new Error('Bu Blaknot tiklash fayli emas.');
+  const map={};for(const [oldId,m] of Object.entries(b.media||{})){const meta=await putBlob(new Blob([ub(m.data)],{type:m.type||'audio/webm'}),m.name||'ovoz.webm');map[oldId]=meta.id;}
+  const n=b.note;n.id='bn_'+Date.now()+'_'+Math.random().toString(36).slice(2,8);n.createdAt=Date.now();n.updatedAt=Date.now();
+  (n.audios||[]).forEach(a=>{if(map[a.id])a.id=map[a.id];});
+  _blaknotNotes.push(n);await saveBlaknotNotes();renderBlaknotList();alert('Blaknot yozuvi, chizmalari va ovozlari tiklandi.');
+ }catch(e){alert('Tiklab bo‘lmadi: '+(e.message||e));}};f.click();
+}
+
 
 function saveBlaknotNote() {
   if (_vrec) { alert('Avval ovozli yozishni to‘xtating.'); return; }
